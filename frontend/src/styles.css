@@ -76,14 +76,14 @@ code { font-family: var(--mono); font-size: .92em; background: var(--surface-sun
   cursor: pointer; white-space: nowrap; text-decoration: none;
   transition: background var(--t), border-color var(--t), color var(--t), box-shadow var(--t), transform var(--t);
 }
-.btn:hover { background: var(--surface-hover); color: var(--ink); }
+@media (hover: hover) { .btn:hover { background: var(--surface-hover); color: var(--ink); } }
 .btn:active:not(:disabled) { transform: scale(.98); box-shadow: none; }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
 .btn .icon { width: 16px; height: 16px; }
 .btn-primary, .btn.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); box-shadow: var(--tactile); }
-.btn-primary:hover, .btn.primary:hover { background: var(--brand-hover); border-color: var(--brand-hover); color: var(--on-brand); }
+@media (hover: hover) { .btn-primary:hover, .btn.primary:hover { background: var(--brand-hover); border-color: var(--brand-hover); color: var(--on-brand); } }
 .btn-ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--mute); }
-.btn-ghost:hover { background: var(--surface-hover); color: var(--ink); }
+@media (hover: hover) { .btn-ghost:hover { background: var(--surface-hover); color: var(--ink); } }
 .btn-danger { color: var(--bad); }
 .btn-danger:hover { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
 .btn-danger-solid { background: var(--bad); border-color: var(--bad); color: #fff; box-shadow: var(--tactile); }
@@ -387,13 +387,18 @@ a.doc-chip:hover .icon { color: var(--brand); }
 .feedback { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line); }
 .feedback-label { color: var(--mute); font-size: 12.5px; margin-right: 2px; }
 .toggle { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); font: 600 12.5px var(--font); cursor: pointer; box-shadow: var(--tactile-2); transition: background var(--t), border-color var(--t), color var(--t), transform var(--t); }
-.toggle:hover { background: var(--surface-hover); }
+@media (hover: hover) { .toggle:hover { background: var(--surface-hover); } }
+.toggle { touch-action: manipulation; }
 .toggle:active:not(:disabled) { transform: scale(.97); }
 .toggle:disabled { cursor: wait; opacity: .6; }
 .toggle .icon { width: 14px; height: 14px; stroke-width: 2.25; }
 .toggle[aria-pressed="true"].toggle-ok { background: var(--ok-soft); border-color: transparent; color: var(--ok); box-shadow: none; }
 .toggle[aria-pressed="true"].toggle-warn { background: var(--warn-soft); border-color: transparent; color: var(--warn); box-shadow: none; }
-.composer-wrap { position: sticky; bottom: 0; padding: 12px 0 20px; background: linear-gradient(to top, var(--canvas) 70%, transparent); }
+.composer-wrap { position: sticky; bottom: 0; padding: 12px 0 20px; background: linear-gradient(to top, var(--canvas) 70%, transparent); pointer-events: none; }
+/* The faded top of the sticky composer must not swallow taps on the answer buttons underneath. */
+.composer-wrap > * { pointer-events: auto; }
+/* Auto-scroll stops above the sticky composer, so the newest answer's buttons stay visible and tappable. */
+.thread-end { scroll-margin-bottom: 160px; }
 .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 14px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: var(--shadow-hover); transition: border-color var(--t), box-shadow var(--t); }
 .composer:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--focus); }
 .composer textarea { border: 0; background: transparent; padding: 8px 0; min-height: 40px; max-height: 200px; resize: none; box-shadow: none; field-sizing: content; }
@@ -442,6 +447,8 @@ a.doc-chip:hover .icon { color: var(--brand); }
   .toast-region { left: 16px; right: 16px; bottom: 16px; display: grid; justify-items: center; }
 }
 @media (hover: none) { .row-actions { opacity: 1; } }
+/* Finger-sized tap targets on touch screens. */
+@media (pointer: coarse) { .toggle { height: auto; min-height: 44px; padding: 0 16px; } .composer .btn { height: 44px; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-property: color, background-color, border-color !important; scroll-behavior: auto !important; }
 }

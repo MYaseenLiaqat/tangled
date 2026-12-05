@@ -17,7 +17,7 @@ class Stats:
 def wilson_lower(k: int, n: int, z: float = 1.96) -> float:
     if n == 0:
         return 0.0
-    p = k / n
+    p = min(k, n) / n
     return (p + z * z / (2 * n) - z * math.sqrt((p * (1 - p) + z * z / (4 * n)) / n)) / (1 + z * z / n)
 
 
@@ -37,6 +37,7 @@ def classify(st: Stats, enrolled: int, min_students: int, quiz_low: float) -> di
         "quiz_flag": quiz_flag,
         "persistence_flag": persistence_flag,
         "corroborated": quiz_flag or persistence_flag,
-        "share": round(st.students_confused / max(enrolled, 1), 3),
-        "share_lower": round(wilson_lower(st.students_confused, enrolled), 3),
+        # The class cannot be smaller than the students observed (a low class size would crash Wilson).
+        "share": round(st.students_confused / max(enrolled, st.students_confused, 1), 3),
+        "share_lower": round(wilson_lower(st.students_confused, max(enrolled, st.students_confused)), 3),
     }

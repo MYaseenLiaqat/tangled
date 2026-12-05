@@ -157,8 +157,10 @@ def test_analysis_failure_is_recorded_and_chat_remains_successful(monkeypatch):
     async def failed_classify(message, passage):
         raise RuntimeError("provider unavailable")
 
+    topic_key = ""  # set once the topic exists; only on-topic questions are analysed
+
     monkeypatch.setattr(rag, "retrieve", lambda *args, **kwargs: [
-        {"text": "Grounded", "sim": 0.9, "meta": {"material": "a.txt", "section": "A"}}])
+        {"text": "Grounded", "sim": 0.9, "meta": {"material": "a.txt", "section": "A", "topic_key": topic_key}}])
 
     async def grounded_answer(question: str, hits: list[dict]):
         return "Grounded answer", []
@@ -170,6 +172,9 @@ def test_analysis_failure_is_recorded_and_chat_remains_successful(monkeypatch):
         instructor_token = register(client, "phase41-analysis-failure@example.com")
         course = client.post("/api/v1/courses", headers=auth(instructor_token),
                              json={"name": "Analysis failures"}).json()
+        topic_key = client.post(f"/api/v1/courses/{course['id']}/topics", headers=auth(instructor_token),
+                                json={"name": "Failures", "module_label": "M",
+                                      "description": "Analysis failures."}).json()["key"]
         student = client.post("/api/v1/student/join",
                               json={"code": course["join_code"], "consent": True}).json()
         response = client.post("/api/v1/student/chat",

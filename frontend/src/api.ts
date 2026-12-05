@@ -1,16 +1,16 @@
 export type Course = { id: number; name: string; join_code: string; join_link: string; joining_open: boolean; class_size?: number | null };
 export type TopicCard = { id: number; name: string; module?: string; share: number; confidence: string | null; students_confused: number | string; confusion_messages: number | string; status?: string; signals: string[]; evidence_phrases: string[] };
 export type TopicSummary = { summary: { questions: number | string; students_asking: number | string; enrolled: number | string; needs_attention: number }; flagged: TopicCard[]; not_flagged: { id: number; name: string; reason: string }[] };
-export type TopicDetail = { id: number; name: string; module?: string; confidence: string | null; tier: string; status: string | null; stats: Record<string, number | string | null>; share: number; share_lower: number; signals: string[]; groups: { title: string; count: number | string; evidence_phrases: string[] }[]; not_counted_evidence: string[] };
+export type TopicDetail = { id: number; name: string; module?: string; confidence: string | null; tier: string; status: string | null; stats: Record<string, number | string | null>; share: number; share_lower: number; signals: string[]; groups: { title: string; count: number | string; misconception: boolean; evidence_phrases: string[] }[]; not_counted_evidence: string[] };
 export type QuizRow = { item: string; topic: string; correct_rate: number; responses: number; options: Record<string, number>; top_wrong: string | null };
 export type Material = { id: number; filename: string; kind: string; size_kb: number; chunks: number; status: string; error: string };
 export type Topic = { id: number; name: string; module_label: string; description: string; key: string };
 export type TopicListItem = { id: number; name: string; module_label: string; description: string };
 export type QuizImport = { imported: number; unmatched_concepts: { row: number; concept: string }[] };
 export type StudentSource = { n: number; material?: string; section?: string };
-export type StudentMaterial = { id: number; filename: string; status: string; file_url?: string };
+export type StudentMaterial = { id: number; filename: string; status: string; file_url?: string | null };
 export type StudentMessage = { message_id: number; question?: string; answer?: string; feedback?: string; sources?: StudentSource[] };
-type JoinInfo = { name: string };
+export type JoinInfo = { name: string };
 
 const instructorToken = () => localStorage.getItem("instructor_token") || "";
 async function req<T>(path: string, opts: RequestInit = {}, token = instructorToken()): Promise<T> {
@@ -29,6 +29,10 @@ export function friendlyError(error: unknown, fallback = "Something went wrong. 
       const detail = (parsed as { detail?: unknown }).detail;
       if (typeof detail === "string") return detail;
       if (Array.isArray(detail)) return detail.map(item => typeof item === "object" && item !== null && "msg" in item ? String(item.msg) : "Invalid input").join(", ");
+      if (typeof detail === "object" && detail !== null && "errors" in detail && Array.isArray(detail.errors) && detail.errors.length) {
+        return detail.errors.map(item => typeof item === "object" && item !== null && "row" in item
+          ? `Row ${String(item.row)}: ${"error" in item ? String(item.error) : "invalid"}` : "Invalid row").join("; ");
+      }
     }
   } catch { /* use the plain message below */ }
   return error.message && !error.message.startsWith("{") ? error.message : fallback;

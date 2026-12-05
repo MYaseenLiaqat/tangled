@@ -8,7 +8,7 @@ from ..config import settings
 from ..db import session
 from ..deps import current_instructor
 from ..models import Instructor
-from ..services.rate_limit import enforce
+from ..services.rate_limit import client_ip, enforce
 
 router = APIRouter()
 passwords = PasswordHasher()
@@ -45,7 +45,7 @@ def register(body: Credentials, s: Session = Depends(session)):
 
 @router.post("/login")
 def login(body: Credentials, request: Request, s: Session = Depends(session)):
-    enforce(f"login:{request.client.host if request.client else 'unknown'}", settings.login_rate_limit_per_min)
+    enforce(f"login:{client_ip(request)}", settings.login_rate_limit_per_min)
     instructor = s.exec(select(Instructor).where(Instructor.email == body.email.lower())).first()
     if not instructor:
         raise HTTPException(401, "Invalid email or password")

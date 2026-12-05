@@ -12,7 +12,7 @@ export default function CourseMaterials() {
   const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [confirm, setConfirm] = useState<Material | null>(null);
-  const load = () => api.materialsForCourse(id).then(setMaterials).catch(err => { setError(friendlyError(err)); setMaterials(current => current || []); });
+  const load = () => api.materialsForCourse(id).then(result => { setMaterials(result); setError(""); }).catch(err => { setError(friendlyError(err)); setMaterials(current => current || []); });
   useEffect(() => { load(); }, [id]);
   useEffect(() => {
     if (!materials?.some(material => material.status === "processing")) return;

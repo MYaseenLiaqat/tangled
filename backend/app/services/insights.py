@@ -6,7 +6,7 @@ import numpy as np
 from datetime import datetime
 from sqlmodel import Session, select
 from ..config import settings
-from ..models import Concept, Course, InsightGroup, Message, QuizAggregate, Verdict
+from ..models import Concept, Course, InsightGroup, Message, QuizAggregate, Student, Verdict
 from . import llm, rag
 from .rules import Stats, classify, wilson_lower
 
@@ -53,6 +53,15 @@ def display_count(value: int) -> int | str:
     return _small_count(value)
 
 
+def _enrolled(s: Session, course_id: int) -> int:
+    """SCOPE: class size, or joined students when the class size is empty."""
+    course = s.get(Course, course_id)
+    if course and course.class_size:
+        return course.class_size
+    joined = len(s.exec(select(Student.id).where(Student.course_id == course_id)).all())
+    return joined or settings.enrolled
+
+
 def _signals(result: dict) -> list[str]:
     signals = []
     if result["quiz_flag"]:
@@ -66,9 +75,7 @@ def topics(s: Session, course_id: int) -> dict:
     flagged, quiet = [], []
     concepts = s.exec(select(Concept).where(Concept.course_id == course_id)).all()
     course_messages = s.exec(select(Message).where(Message.course_id == course_id)).all()
-    course = s.get(Course, course_id)
-    enrolled = (course.class_size if course and course.class_size else
-                len({m.student_id for m in course_messages}) or settings.enrolled)
+    enrolled = _enrolled(s, course_id)
     for concept in concepts:
         verdict = _verdict(s, course_id, concept.id or 0)
         since = verdict.created_at if verdict and verdict.verdict == "false_alarm" else None
@@ -93,7 +100,7 @@ def topics(s: Session, course_id: int) -> dict:
     return {
         "summary": {"questions": _small_count(len(course_messages)),
                     "students_asking": _small_count(len({m.student_id for m in course_messages})),
-                    "enrolled": enrolled,
+                    "enrolled": _small_count(enrolled),
                     "needs_attention": sum(item["status"] == "review" for item in flagged)},
         "flagged": sorted(flagged, key=lambda item: -item["share"]),
         "not_flagged": quiet,
@@ -156,6 +163,7 @@ async def groups(s: Session, concept: Concept, messages: list[Message]) -> list[
         result.append({
             "title": await _group_title(s, concept, group),
             "count": _small_count(len(group)),
+            "misconception": any(m.misconception for m in group),
             "evidence_phrases": [m.phrase[:settings.max_evidence_phrase_chars]
                                 for m in group if m.phrase][:3],
         })
@@ -170,11 +178,7 @@ async def detail(s: Session, course_id: int, concept_id: int) -> dict | None:
     verdict = _verdict(s, course_id, concept_id)
     since = verdict.created_at if verdict and verdict.verdict == "false_alarm" else None
     stats, confusion = build_stats(s, concept, since)
-    course = s.get(Course, course_id)
-    joined = len({m.student_id for m in s.exec(
-        select(Message).where(Message.course_id == course_id)).all()})
-    enrolled = course.class_size if course and course.class_size else joined or settings.enrolled
-    result = classify(stats, enrolled, settings.min_students, settings.quiz_low)
+    result = classify(stats, _enrolled(s, course_id), settings.min_students, settings.quiz_low)
     info = [m.phrase[:settings.max_evidence_phrase_chars] for m in s.exec(
         select(Message).where(Message.course_id == course_id,
                               Message.concept_id == concept_id,
@@ -182,9 +186,8 @@ async def detail(s: Session, course_id: int, concept_id: int) -> dict | None:
     return {"id": concept.id, "name": concept.name, "module": concept.module,
             "confidence": result["confidence"], "tier": result["tier"],
             "status": verdict.verdict if verdict else None,
-            "stats": {**stats.__dict__,
-                      "students_confused": _small_count(stats.students_confused),
-                      "confusion_msgs": _small_count(stats.confusion_msgs)},
+            "stats": {key: _small_count(value) if isinstance(value, int) else value
+                      for key, value in stats.__dict__.items()},
             "share": result["share"], "share_lower": result["share_lower"],
             "signals": _signals(result), "groups": await groups(s, concept, confusion),
             "not_counted_evidence": info}

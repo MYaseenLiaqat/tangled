@@ -33,7 +33,7 @@ insights: count DISTINCT students with confusion on a topic
 
 Design choices that control false alarms: per-message (not per-chat) topics, curiosity is classified out, students are counted
 once, a minimum student count, required corroboration, a teacher "Not a real problem" button, and low retrieval similarity is treated
-as a possible **material gap**, never as confusion. The rules live in `app/services/insights.py` as pure, tested functions.
+as a possible **material gap**, never as confusion. The rules live in `app/services/rules.py` as pure, tested functions.
 
 ## Run it
 
@@ -69,14 +69,16 @@ For the container deployment, copy `backend/.env.example` to `backend/.env`, con
 
 ## Status: what is tested and what is not
 
-Tested here: decision rules, chunking, auth, and the full pipeline logic end to end with **faked** retrieval, LLM and embeddings (`pytest`, 9 tests);
-the frontend type-checks and builds. **Not tested here:** real file ingestion (PDF/PPTX/DOCX), real embeddings and ChromaDB, real LLM calls,
-and the clustering on real data. Run the first real upload and chat before relying on any number.
+Tested here: decision rules, chunking, instructor auth, course isolation, student join and chat, quiz import, course deletion,
+rate limits, analysis failure and retry handling, with **faked** retrieval, LLM and embeddings (`cd backend && pytest -q`), plus
+Vitest tests for the dashboard, join and student pages (`cd frontend && npm test`); `e2e/` holds scripts for a real end-to-end run.
+**Not tested automatically:** real embeddings and ChromaDB, real LLM calls, and the clustering on real data. Run the first real
+upload and chat before relying on any number.
 
 ## Known gaps and next steps
 
-- Auth is pilot-grade: a shared teacher token and student codes. Add real auth before any wider use.
-- Ingestion is synchronous; move to a job queue for large files. Only PDF previews render in the student app.
-- Cluster titles are the first message of each group; an LLM-written title would read better.
-- Embeddable widget, LTI 1.3 and an API key scheme (the "Integrations" page is a placeholder).
-- Privacy: students are pseudonymous codes, but their questions go to the LLM provider. Tell students, and get the instructor's agreement.
+- Instructor accounts use email + password with JWTs; students are anonymous per course. There is no password reset by email.
+- Ingestion and analysis run as in-process background tasks; move them to a queue before running more than one worker (`docs/SCALING.md`).
+- Only PDF previews render in the student app.
+- Embeddable widget, LTI 1.3 and an API key scheme are planned (the "Integrations" page is a placeholder).
+- Privacy: students are pseudonymous, but their questions go to the LLM provider. Tell students, and get the instructor's agreement.
