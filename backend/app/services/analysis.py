@@ -60,20 +60,11 @@ def parse_json(raw: str) -> Classification:
 
 
 def _topic_for(message: Message, s: Session) -> Concept | None:
-    if message.concept_id:
-        return s.exec(select(Concept).where(Concept.id == message.concept_id,
-                                            Concept.course_id == message.course_id)).first()
-    concepts = s.exec(select(Concept).where(Concept.course_id == message.course_id)).all()
-    if not concepts:
+    """The topic stored at chat time from the retrieved passages; messages without one are gaps."""
+    if not message.concept_id:
         return None
-    vectors = rag.ef()([message.text, *[c.description for c in concepts]])
-    import numpy as np
-    query = np.array(vectors[0])
-    scores = [(float(np.dot(query, np.array(vector)) /
-                     (np.linalg.norm(query) * np.linalg.norm(vector))), concept)
-              for vector, concept in zip(vectors[1:], concepts)]
-    best, concept = max(scores, key=lambda pair: pair[0])
-    return concept if best >= settings.min_similarity else None
+    return s.exec(select(Concept).where(Concept.id == message.concept_id,
+                                        Concept.course_id == message.course_id)).first()
 
 
 def _logreg(text: str) -> Classification:
@@ -130,7 +121,22 @@ def _save_failed(job_id: int, message_id: int, error: str) -> None:
             s.commit()
 
 
+_in_flight: set[int] = set()   # messages being analysed in this (single) worker right now
+
+
 async def analyze(message_id: int) -> None:
+    """Analyse one message. A slow run that is still in progress is never started a second time by
+    the retry sweeper; after a restart the set is empty, so genuinely abandoned jobs are retried."""
+    if message_id in _in_flight:
+        return
+    _in_flight.add(message_id)
+    try:
+        await _analyze(message_id)
+    finally:
+        _in_flight.discard(message_id)
+
+
+async def _analyze(message_id: int) -> None:
     with Session(engine) as s:
         message = s.get(Message, message_id)
         if not message:
@@ -169,12 +175,11 @@ async def analyze(message_id: int) -> None:
             job = s.exec(select(AnalysisJob).where(AnalysisJob.message_id == message_id)).first()
             if not message or not job:
                 return
-            message.concept_id = _topic_for(message, s).id if _topic_for(message, s) else None
+            topic = _topic_for(message, s)
             message.intent = result.intent
             message.intent_conf = result.confidence
             message.misconception = result.misconception
             message.phrase = phrase[:settings.max_evidence_phrase_chars]
-            topic = _topic_for(message, s)
             job.intent = result.intent
             job.confidence = result.confidence
             job.misconception = result.misconception

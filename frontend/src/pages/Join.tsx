@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { api } from "../api";
+import { api, JoinInfo } from "../api";
 import { friendlyError } from "../utils/errors";
 import { Brand } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
@@ -8,10 +8,11 @@ import { Icon } from "../ui/Icon";
 export default function Join() {
   const { code = "" } = useParams();
   const [joinCode, setJoinCode] = useState(code.toUpperCase());
-  const [course, setCourse] = useState<any>();
+  const [course, setCourse] = useState<JoinInfo & { joining_open: boolean }>();
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
   const checkbox = useRef<HTMLInputElement>(null);
+  const codeInput = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   useEffect(() => {
     setJoinCode(code.toUpperCase());
@@ -21,7 +22,7 @@ export default function Join() {
     event.preventDefault();
     if (!joinCode.trim()) {
       setError("Enter a course code.");
-      checkbox.current?.focus();
+      codeInput.current?.focus();
       return;
     }
     if (!consent) {
@@ -44,7 +45,7 @@ export default function Join() {
       <p className="lead">{course ? <>Joining <b style={{ color: "var(--ink)" }}>{course.name}</b>.</> : "Enter the 6-character code from your instructor."}</p>
       <form className="form" onSubmit={submit}>
         {closed && <p className="alert" role="alert"><Icon name="lock" />Joining is closed for this course.</p>}
-        <label className="field">Course code<input className="code-input" value={joinCode} maxLength={6} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="ABC123" onChange={e => setJoinCode(e.target.value.toUpperCase())} /></label>
+        <label className="field">Course code<input ref={codeInput} className="code-input" value={joinCode} maxLength={6} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="ABC123" onChange={e => setJoinCode(e.target.value.toUpperCase())} /></label>
         <label className="check"><input ref={checkbox} type="checkbox" checked={consent} onChange={e => { setConsent(e.target.checked); if (e.target.checked) setError(""); }} /><span>I consent to the data use described in the <a href={`/consent/${joinCode}`}>consent notice</a>.</span></label>
         {error && <p className="alert" role="alert"><Icon name="alert" />{error}</p>}
         <button className="btn btn-primary btn-lg btn-block" disabled={Boolean(closed)}>Join</button>

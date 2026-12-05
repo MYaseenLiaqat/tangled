@@ -1,4 +1,4 @@
-from openai import AsyncOpenAI, APIError
+from openai import AsyncOpenAI, BadRequestError, UnprocessableEntityError
 from ..config import settings
 
 _client: AsyncOpenAI | None = None
@@ -25,7 +25,7 @@ async def chat(messages: list[dict], json_mode: bool = False, temperature: float
         r = await _c().chat.completions.create(**kw)
         if json_mode and "response_format" in kw:
             _json_mode_supported = True
-    except APIError:
+    except (BadRequestError, UnprocessableEntityError):  # provider rejects response_format; not 429/5xx/timeouts
         if not json_mode or settings.llm_json_mode == "on" or _json_mode_supported is False:
             raise
         _json_mode_supported = False

@@ -5,13 +5,15 @@ import io
 from pathlib import Path
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
+from sqlalchemy import delete as sql_delete, update
 from sqlmodel import Session, select
 from ..adapters.files import LocalFileStorage
 from ..adapters.jobs import FastAPIJobs
 from ..config import settings
 from ..db import session
 from ..deps import current_instructor, get_owned_course
-from ..models import Concept, Course, Instructor, Material, QuizAggregate, Verdict
+from ..models import (AnalysisJob, Concept, Course, InsightGroup, Instructor, Material, Message,
+                      QuizAggregate, QuizItem, QuizResponse, Verdict)
 from ..services import insights
 from ..services.ingest import EXT, KIND
 from ..services.materials import process_material, retag_course
@@ -207,9 +209,10 @@ def import_quiz(file: UploadFile, course: Course = Depends(get_owned_course),
     rows, errors, unmatched = [], [], []
     for number, row in enumerate(reader, start=2):
         try:
-            item, concept_name, option = row["item"].strip(), row["concept"].strip(), row["option"].strip()
-            count = int(row["count"])
-            correct_text = row["correct"].strip().casefold()
+            values = {key: (row.get(key) or "").strip() for key in required}  # short rows give None
+            item, concept_name, option = values["item"], values["concept"], values["option"]
+            count = int(values["count"])
+            correct_text = values["correct"].casefold()
             if not item or not concept_name or not option or count < 0 or correct_text not in {"true", "false", "1", "0", "yes", "no"}:
                 raise ValueError("invalid item, concept, option, count, or correct value")
             concept = concepts.get(concept_name.casefold())
@@ -279,6 +282,19 @@ def delete_topic(topic_id: int, background: BackgroundTasks,
     topic = s.exec(select(Concept).where(Concept.id == topic_id, Concept.course_id == course.id)).first()
     if not topic:
         raise HTTPException(404, "Topic not found")
+    # Remove every reference first: on SQLite a new topic can reuse this id and would otherwise
+    # inherit old messages, verdicts and evidence; on Postgres the delete would fail.
+    s.exec(update(Message).where(Message.course_id == course.id, Message.concept_id == topic_id)
+           .values(concept_id=None))
+    s.exec(update(AnalysisJob).where(AnalysisJob.course_id == course.id, AnalysisJob.topic_id == topic_id)
+           .values(topic_id=None))
+    s.exec(update(QuizAggregate).where(QuizAggregate.course_id == course.id, QuizAggregate.concept_id == topic_id)
+           .values(concept_id=None))
+    for model in (Verdict, InsightGroup):
+        s.exec(sql_delete(model).where(model.course_id == course.id, model.concept_id == topic_id))
+    legacy_items = select(QuizItem.id).where(QuizItem.concept_id == topic_id)
+    s.exec(sql_delete(QuizResponse).where(QuizResponse.item_id.in_(legacy_items)))
+    s.exec(sql_delete(QuizItem).where(QuizItem.concept_id == topic_id))
     s.delete(topic)
     s.commit()
     FastAPIJobs(background).enqueue(retag_course, course.id)
@@ -318,8 +334,8 @@ def upload_materials(background: BackgroundTasks, files: list[UploadFile] = File
     current = len(s.exec(select(Material).where(Material.course_id == course.id)).all())
     if current + len(files) > 50:
         raise HTTPException(400, "A course can have at most 50 materials")
-    storage = LocalFileStorage()
-    results = []
+    # Validate every file before creating any row, so one bad file cannot leave others stuck in "processing".
+    validated = []
     for upload in files:
         filename = safe_filename(upload.filename or "")
         ext = Path(filename).suffix.lower()
@@ -330,6 +346,10 @@ def upload_materials(background: BackgroundTasks, files: list[UploadFile] = File
             raise HTTPException(413, f"File exceeds {settings.max_upload_mb} MB limit")
         if not valid_content(ext, data):
             raise HTTPException(400, "File content does not match its extension")
+        validated.append((filename, ext, data))
+    storage = LocalFileStorage()
+    results = []
+    for filename, ext, data in validated:
         material = Material(course_id=course.id, filename=filename, kind=KIND[ext],
                             size_kb=max(1, len(data) // 1024), status="processing")
         s.add(material)

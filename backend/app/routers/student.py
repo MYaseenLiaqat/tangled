@@ -154,10 +154,11 @@ async def chat(body: ChatIn, background: BackgroundTasks,
     s.add(message)
     s.commit()
     s.refresh(message)
-    if not s.exec(select(AnalysisJob).where(AnalysisJob.message_id == message.id)).first():
-        s.add(AnalysisJob(message_id=message.id, course_id=st.course_id))
-        s.commit()
-    FastAPIJobs(background).enqueue(analysis.analyze, message.id)
+    if concept:  # only on-topic messages are analysed; gap messages stay "gap" and are never counted
+        if not s.exec(select(AnalysisJob).where(AnalysisJob.message_id == message.id)).first():
+            s.add(AnalysisJob(message_id=message.id, course_id=st.course_id))
+            s.commit()
+        FastAPIJobs(background).enqueue(analysis.analyze, message.id)
     logger.info("chat_metrics student_id=%s latency_ms=%d retrieved=%d refusal=no",
                 st.id, int((datetime.now(timezone.utc) - started).total_seconds() * 1000), len(hits))
     return {"message_id": message.id, "answer": answer, "sources": sources}

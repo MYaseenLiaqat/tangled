@@ -18,6 +18,7 @@ describe("dashboard", () => {
   it("turns API detail errors into friendly text", () => {
     expect(friendlyError(new Error('{"detail":"The CSV is invalid"}'))).toBe("The CSV is invalid");
     expect(friendlyError(new Error('{"detail":[{"msg":"row 2 is invalid"}]}'))).toBe("row 2 is invalid");
+    expect(friendlyError(new Error('{"detail":{"errors":[{"row":3,"error":"bad count"}],"unmatched_concepts":[]}}'))).toBe("Row 3: bad count");
   });
 
   it("displays API masking such as fewer than 5 without calculating a smaller count", async () => {
@@ -35,9 +36,10 @@ describe("dashboard", () => {
 
   it("renders loaded topic cards and detail highlights", async () => {
     vi.mocked(api.insights).mockResolvedValue({ summary: { questions: 8, students_asking: 6, enrolled: 20, needs_attention: 1 }, flagged: [{ id: 1, name: "Foundations", module: "Module 1", share: .3, confidence: "High", students_confused: 6, confusion_messages: 8, status: "review", signals: ["quiz correct rate below threshold"], evidence_phrases: [] }], not_flagged: [] });
-    vi.mocked(api.topic).mockResolvedValue({ id: 1, name: "Foundations", module: "Module 1", confidence: "High", tier: "needs_attention", status: "review", stats: { confusion_msgs: 8 }, share: .3, share_lower: .2, signals: ["quiz correct rate below threshold"], groups: [{ title: "Core idea", count: 3, evidence_phrases: ["I am confused about this foundation"] }], not_counted_evidence: [] });
+    vi.mocked(api.topic).mockResolvedValue({ id: 1, name: "Foundations", module: "Module 1", confidence: "High", tier: "needs_attention", status: "review", stats: { confusion_msgs: 8 }, share: .3, share_lower: .2, signals: ["quiz correct rate below threshold"], groups: [{ title: "Core idea", count: 3, misconception: false, evidence_phrases: ["I am confused about this foundation"] }, { title: "Wrong belief", count: 2, misconception: true, evidence_phrases: ["I thought it always goes up"] }], not_counted_evidence: [] });
     render(<MemoryRouter initialEntries={["/courses/1/topics/1"]}><Routes><Route path="/courses/:id/topics/:topicId" element={<TopicDetail />} /></Routes></MemoryRouter>);
     expect(await screen.findByText("I am confused about this foundation")).toBeInTheDocument();
+    expect(screen.getAllByText("Misconception")).toHaveLength(1);  // only the group with a misconception
   });
 
   it("renders quiz results", async () => {

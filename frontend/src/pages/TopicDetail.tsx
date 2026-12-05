@@ -40,9 +40,10 @@ export default function TopicDetail() {
 
     <section className="section">
       <div className="section-head"><div><h2>What students are confused about</h2><p className="note">Questions classified as confusion, grouped by meaning. Highlights mark the evidence phrase.</p></div></div>
-      {data.groups.length ? data.groups.map(group => <article className="card group-card" key={group.title}>
+      {data.groups.length ? data.groups.map((group, groupIndex) => <article className="card group-card" key={groupIndex}>
         <div className="card-head"><h3 className="clamp-2">{group.title}</h3><span className="pill">{`${group.count} questions`}</span></div>
-        {group.evidence_phrases.map(phrase => <p className="quote" key={phrase}>“<Highlight text={phrase} />”</p>)}
+        {group.misconception && <span className="pill pill-warn" style={{ justifySelf: "start" }}>Misconception</span>}
+        {group.evidence_phrases.map((phrase, phraseIndex) => <p className="quote" key={phraseIndex}>“<Highlight text={phrase} />”</p>)}
       </article>) : <Empty icon="message" title="Not enough data yet.">Groups appear once a few students describe what confuses them.</Empty>}
     </section>
 

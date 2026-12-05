@@ -1,5 +1,5 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
-import { api, StudentSource } from "../api";
+import { api, StudentMaterial, StudentMessage, StudentSource } from "../api";
 import { friendlyError } from "../utils/errors";
 import { renderAnswer } from "../utils/answer";
 import { Brand } from "../ui/Brand";
@@ -11,10 +11,13 @@ function validSources(sources: StudentSource[] | undefined): StudentSource[] {
     Boolean(source.material || source.section));
 }
 
+// PDF links are signed for 5 minutes, so refresh them before they expire while the page stays open.
+const MATERIALS_REFRESH_MS = 4 * 60 * 1000;
+
 export default function Student() {
-  const [materials, setMaterials] = useState<any[]>([]);
+  const [materials, setMaterials] = useState<StudentMaterial[]>([]);
   const [text, setText] = useState("");
-  const [messages, setMessages] = useState<any[]>([]);
+  const [messages, setMessages] = useState<StudentMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [pendingQuestion, setPendingQuestion] = useState("");
@@ -28,6 +31,8 @@ export default function Student() {
       .then(([loadedMaterials, loadedMessages]) => { setMaterials(loadedMaterials); setMessages(loadedMessages); setError(""); })
       .catch(err => setError(friendlyError(err, "We could not load your course. Please sign in again.")))
       .finally(() => setLoading(false));
+    const timer = window.setInterval(() => { api.studentMaterials().then(setMaterials).catch(() => undefined); }, MATERIALS_REFRESH_MS);
+    return () => window.clearInterval(timer);
   }, []);
   useEffect(() => { bottom.current?.scrollIntoView?.({ behavior: "smooth", block: "end" }); }, [messages.length, busy]);
   async function ask(event: FormEvent) {
@@ -91,7 +96,7 @@ export default function Student() {
           </article>;
         })}
         {busy && <div className="turn"><p className="q-bubble">{pendingQuestion}</p><div className="card a-card"><div className="a-head"><span className="brand-mark" aria-hidden="true">t</span>Tangled is reading your materials <span className="typing" aria-label="Thinking"><i /><i /><i /></span></div><Skeleton h={12} w="92%" /><Skeleton h={12} w="78%" /><Skeleton h={12} w="54%" /></div></div>}
-        <div ref={bottom} />
+        <div ref={bottom} className="thread-end" />
       </div>
 
       <div className="composer-wrap">

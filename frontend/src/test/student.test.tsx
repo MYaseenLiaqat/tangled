@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Consent from "../pages/Consent";
@@ -72,6 +72,18 @@ describe("student citations", () => {
     expect(screen.getByRole("list")).toHaveTextContent("notes.txt");
     expect(screen.getByRole("list")).toHaveTextContent("text");
     expect(screen.queryByText("[2]")).not.toBeInTheDocument();
+  });
+
+  it("shows which feedback button was chosen", async () => {
+    vi.mocked(api.studentMessages).mockResolvedValue([{ message_id: 4, question: "Q", answer: "A", feedback: "", sources: [] }]);
+    vi.mocked(api.feedback).mockResolvedValue({ ok: true });
+    render(<Student />);
+    const clear = await screen.findByRole("button", { name: /Clear/ });
+    expect(clear).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(clear);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Clear/ })).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.getByRole("button", { name: /Still unclear/ })).toHaveAttribute("aria-pressed", "false");
+    expect(api.feedback).toHaveBeenCalledWith(4, "clear");
   });
 
   it("makes the approved consent information accessible", () => {
